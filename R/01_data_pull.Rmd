@@ -1,0 +1,34 @@
+---
+title: 'HMS520 Final Project: Data Pull and Checks'
+author: "Madison McPadden"
+date: "2026-12-04"
+output: html_document
+---
+
+```{r setup}
+# Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here"))
+library(dplyr)
+library(here)
+```
+
+## Step 1: Project setup (done in the Console)
+
+- Created folders `R/`, `data/raw/`, `data/clean/`, `output/figures/`
+- Installed dplyr, tidyr, ggplot2, here
+- Set the project to not save or restore the workspace.
+
+## Step 2: Pull the data and save a snapshot
+
+```{r download-data, eval = FALSE}
+options(timeout = 300)
+base_url <- "https://data.cdc.gov/resource/xkb8-kh2a.csv"
+big_url <- paste0(base_url, "?$limit=500000")
+big <- read.csv(big_url)
+nrow(big)
+write.csv(big, here("data", "raw", "vsrr_overdose_2026-12-04.csv"), row.names = FALSE)
+```
+
+```{r read-snapshot}
+big <- read.csv(here("data", "raw", "vsrr_overdose_2026-12-04.csv"))
+nrow(big)
+```
