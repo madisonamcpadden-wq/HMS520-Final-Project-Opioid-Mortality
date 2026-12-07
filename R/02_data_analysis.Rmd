@@ -1,0 +1,466 @@
+---
+title: "HMS520 Final Project: Data Analysis"
+author: "Madison McPadden"
+date: "2026-12-04"
+output: html_document
+---
+```{r setup, message = FALSE}
+# Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here", "VIM", "usmap"))
+library("dplyr")
+library("tidyr")
+library("ggplot2")
+library("here")
+library("VIM")
+library("usmap")
+
+vsrr_raw <- read.csv(here("data", "raw", "vsrr_overdose_2026-12-04.csv"))
+
+ind_total  <- "Number of Drug Overdose Deaths"
+ind_heroin <- "Heroin (T40.1)"
+ind_synth  <- "Synthetic opioids, excl. methadone (T40.4)"
+```
+- Reads the saved snapshot from `data/raw/`, so this file never downloads data, and stores the three long indicator labels under short names (`ind_total`, `ind_heroin`, `ind_synth`).
+
+
+## Step 6: Build analysis table
+
+```{r annual-long}
+drug_lookup <- data.frame(
+  indicator = c(ind_total, ind_heroin, ind_synth), 
+  drug = c("total", "heroin", "synth")
+)
+
+annual_long <- vsrr_raw %>%
+  filter(month == "December",
+         year >= 2015, year <= 2025,
+         indicator %in% c(ind_total, ind_heroin, ind_synth),
+         !state %in% c("PR", "LA")) %>%
+  left_join(drug_lookup, by = "indicator") %>%
+  mutate(suppressed = is.na(data_value) &
+           grepl("suppress", footnote, ignore.case = TRUE)) %>%
+  select(state, year, drug, data_value, suppressed)
+
+table(annual_long$drug)
+```
+- Built `annual_long`: includes December rows for 2015–2025 (each a 12-month total, one row per calendar year), the three indicators, and the states, DC, NYC, and US (excluding `PR` and `LA`). 
+- Added a drug column with short names (total, heroin, synth) using drug_lookup
+- Flags suppressed values, like in `01_data_pull.Rmd`. 
+- `table(annual_long$drug)` shows 572 rows for each drug (52 locations × 11 years).
+
+```{r annual-wide}
+annual_wide <- annual_long %>%
+  pivot_wider(id_cols = c(state, year),
+              names_from = drug,
+              values_from = c(data_value, suppressed)) %>%
+  rename(total  = data_value_total,
+         heroin = data_value_heroin,
+         synth  = data_value_synth) %>%
+  mutate(heroin_pct = heroin / total * 100,
+         synth_pct  = synth / total * 100) %>%
+  select(-suppressed_total)
+
+nrow(annual_wide)
+names(annual_wide)
+annual_wide
+```
+- Reshapes `annual_long` into `annual_wide`, one row per location and year.
+- Columns: all overdose deaths (`total`), deaths involving heroin (`heroin`) and synthetic opioids (`synth`), and the % of all overdose deaths involving each (`heroin_pct`, `synth_pct`).
+- One death can involve both drugs, so the two percentages can overlap. 
+- **Result:** 572 rows (49 states, DC, NYC and US × 11 years)
+
+## Step 7: Choose locations and comparator
+
+```{r missing-by-location}
+missing_by_location <- annual_wide %>%
+  filter(state != "US") %>%
+  group_by(state) %>%
+  summarise(heroin_missing = sum(is.na(heroin)),
+            synth_missing  = sum(is.na(synth)),
+            n_missing      = heroin_missing + synth_missing,
+            pct_missing    = n_missing / 22 * 100) %>%
+  arrange(pct_missing)
+
+print(missing_by_location, n = Inf)
+
+analysis_locations <- missing_by_location %>%
+  filter(n_missing == 0) %>%
+  pull(state)
+
+analysis_locations
+```
+- 16 locations have no missing values: CT, DC, GA, IL, MA, MD, NM, NY, NYC (`YC`), OH, OR, SC, TN, UT, VA, WA. This matches `01_data_pull.Rmd`.
+- IA and ME each have one missing value (4.55%), and every other location has two or more.
+- **Decision:** limit the timing analysis to the 16 locations with no missing values. IA and ME fall under a 5% threshold but are left out, because even one gap can fall at the crossover and complicate dating it.
+- Limitation: several large states (CA, TX, FL, PA) have substantial gaps, so the 16 locations aren't representative of the whole country.
+
+```{r ia-me-gaps}
+ia_me <- annual_wide %>%
+  filter(state %in% c("ME", "IA"), is.na(heroin) | is.na(synth)) %>%
+  select(state, year, heroin, synth, suppressed_heroin, suppressed_synth)
+ia_me
+```
+- **Result:** IA is missing heroin in 2024 and ME is missing heroin in 2025. Both are suppressed (1–9 deaths).
+- Both are in the last two years of data, so they probably don't change when synthetic overtook heroin.
+- **Decision:** Chose to exclude from analysis so the rule stays simple (zero missing values). Noted as a limitation. 
+
+```{r missingness-plot}
+aggr(annual_wide[, c("heroin", "synth", "total")], numbers = TRUE)
+
+png(here("output", "figures", "missingness.png"), width = 900, height = 500)
+aggr(annual_wide[, c("heroin", "synth", "total")], numbers = TRUE)
+dev.off()
+```
+- Total overdose deaths are never missing. Heroin is missing in 30% of location-years and synthetic opioids in 20%. The gaps come from drug-specific reporting, not missing death counts.
+- When synthetic opioids are missing, heroin almost always is too, consistent with low data quality affecting a whole location-year. Heroin-only gaps are mostly suppressed values (1–9 deaths).
+- 69% of location-years have complete data. Proportions count location-years and include the US row.
+
+```{r analysis-table}
+analysis <- annual_wide %>%
+  filter(state %in% c(analysis_locations, "US")) %>%
+  mutate(gap = synth_pct - heroin_pct) %>%
+  select(-starts_with("suppressed")) %>%
+  arrange(state, year)
+```
+- Builds `analysis`: the 16 complete locations plus the US as a national benchmark.
+- `gap` = % of overdose deaths involving synthetic opioids minus % involving heroin
+- Adds `gap` (`synth_pct` minus `heroin_pct`). It's negative while heroin leads and positive once synthetic leads, so the crossover is the year it turns positive.
+- 187 rows (17 locations × 11 years), with no missing `gap` values.
+
+```{r choose-comparison-state}
+ranking <- analysis %>%
+  filter(year == 2015,
+         !state %in% c("US", "DC", "YC"),
+         heroin > synth) %>%
+  arrange(-synth_pct) %>%
+  select(state, heroin, synth, synth_pct)
+
+ranking
+comparison_state <- ranking$state[1]
+comparison_state
+```
+- 10 complete states still had more heroin than synthetic involvement in 2015. GA, MA, SC, and TN are not listed because synthetic involvement was already equal to or above heroin's.
+- Ohio had the highest 2015 synthetic share (37.3%); Washington had the lowest (5.9%), with the other western states (UT, NM, OR) also near the bottom.
+- **Decision:** Ohio is the comparator, chosen by a rule set before looking at results: among complete states where heroin still led in 2015, the one with the highest 2015 synthetic share. `DC` and `YC` were excluded so Washington is compared with a state.
+
+## Step 8: Estimate crossover timing
+
+```{r crossover-year}
+crossover <- analysis %>% 
+  filter(gap > 0) %>%
+  group_by(state) %>%
+  summarise(first_synth_year = min(year))
+
+print(crossover, n = Inf)
+```
+- Crossover: the first year synthetic opioids' share of overdose deaths was higher than heroin's (the first year gap is positive)
+- **Result:** 
+    - 2015: GA, MA, SC, TN
+    - 2016: CT, DC, MD, NY, OH, VA, YC, US
+    - 2017: IL
+    - 2020: NM, OR, UT, WA
+
+```{r region-lookup}
+region_lookup <- data.frame(state = state.abb,
+                            region = as.character(state.region))
+
+region_lookup <- bind_rows(region_lookup,
+                           data.frame(state = c("DC", "YC"),
+                                      region = c("South", "Northeast")))
+
+region_lookup$region[region_lookup$region == "North Central"] <- "Midwest"
+
+```
+- Builds table of each state's Census region using R's built-in `state.abb` and `state.region`.
+- Adds DC (South) and YC (Northeast) by hand, since they aren't in built-in data.
+- Renames "North Central" to "Midwest" to match current Census name. 
+
+```{r crossover-region}
+crossover <- crossover %>%
+  left_join(region_lookup, by = "state") %>%
+  mutate(west = region == "West")
+
+crossover %>% arrange(region, first_synth_year)
+```
+- Joins `region_lookup` to `crossover` and added a `west` column (TRUE for western states).
+- **Decision:**: Compared the West to everywhere else because Census regions are too broad. All the other locations in this analysis are east of the Mississippi River.
+- **Result:** Every western location (NM, OR, UT, WA) crossed over in 2020. Every other location did by 2017.
+- US has no region (NA), but kept as the benchmark.
+
+```{r crossover-gaps}
+
+year_before <- analysis %>%
+  inner_join(crossover, by = "state") %>%
+  filter(year == first_synth_year - 1) %>%
+  select(state, year_before = year, gap_before = gap)
+
+year_after <- analysis %>%
+  inner_join(crossover, by = "state") %>%
+  filter(year == first_synth_year) %>%
+  select(state, year_after = year, gap_after = gap)
+
+```
+- `year_before`: each location's gap in the last year heroin's share was higher.
+- `year_after`: each location's gap in the first year synthetic's share was higher.
+- **Result:** `year_after` has 17 rows and `year_before` has 13 (GA, MA, SC and TN have no year before 2015, because synthetic opioids' share was already higher in 2015, the first year of data).
+
+```{r interpolate-crossover}
+crossover_estimate <- year_after %>%
+  left_join(year_before, by = "state") %>%
+  mutate(crossover_time = year_before + (0 - gap_before) / (gap_after - gap_before))
+
+crossover_estimate$crossover_time[is.na(crossover_estimate$crossover_time)] <- 2015
+
+crossover_estimate <- crossover_estimate %>%
+  left_join(crossover, by = "state") %>%
+  arrange(crossover_time)
+
+crossover_estimate
+```
+- Estimates where gap crossed 0 between year_before and year_after (linear interpolation). Estimates show order, not calendar dates.
+- **Decision:** GA, MA, SC and TN have no year_before, so their estimate is set to 2015. Their real crossover may have been earlier, so the difference between East and West may look smaller than it really is, not bigger. 
+- **Result:** (earliest to latest):
+    - GA, MA, SC, TN (2015 or earlier)
+    - MD 2015.14
+    - OH 2015.26
+    - NY 2015.33
+    - VA 2015.33
+    - US 2015.51
+    - CT 2015.82
+    - YC 2015.99
+    - DC 2015.99
+    - IL 2016.78
+    - **WA 2019.07**
+    - NM 2019.22
+    - OR 2019.67
+    - UT 2019.81
+- DC and YC only barely crossed in 2016 (gap_after ≈ 0.3), so the next chunk checks  whether any location's gap dropped below 0 after (meaning heroin shares passed synthetic opioid's again)
+
+```{r check-crossover-holds}
+analysis %>% 
+  inner_join(crossover, by = "state") %>%
+  filter(year > first_synth_year, gap < 0) %>%
+  select(state, year, gap)
+
+```
+- **Result:** 0 rows - no location's `gap` went back below 0 - after it's crossover year, so synthetic opioids' share stayed above heroin's in every location.
+
+```{r east-west-difference}
+locations <- crossover_estimate %>% 
+  filter(state != "US")
+
+table(locations$west)
+
+west_mean  <- mean(locations$crossover_time[locations$west == TRUE])
+other_mean <- mean(locations$crossover_time[locations$west == FALSE])
+
+west_mean
+other_mean
+east_west_diff <- west_mean - other_mean
+east_west_diff
+```
+- Averages the crossover estimates for western locations vs all others (US excluded).
+- **Result:** 4 western locations averaged 2019.4 and the 12 others averaged 2015.5. Western locations reached crossover about 4 years later (`east_west_diff` is 3.974532)
+- Four eastern states are set to 2015 but may have crossed earlier, so the real difference could be larger if that data was available. 
+
+```{r east-west-regression}
+longitude_lookup <- data.frame(state = state.abb,
+                         longitude = state.center$x)
+
+crossover_longitude <- crossover_estimate %>%
+  inner_join(longitude_lookup, by = "state")
+
+crossover_longitude
+
+nrow(crossover_longitude)
+
+longitude_model <- lm(crossover_time ~ longitude, data = crossover_longitude)
+summary(longitude_model)
+```
+- Builds `longitude_lookup` from R's built in `state.abb` and `state.center$x` and joins it to `crossover_estimate` to make `crossover_longitude`.
+- DC and YC aren't built-in state data, so only the 14 states are included in the model.
+- `longitude_model` is a linear regression of `crossover_time` on longitude.
+- **Result:** each 10 degrees further west was associated with about 1 year later crossover (slope -0.106 per degree), p < 0.001, R^2 = 0.87) 
+- The 14 states included fall into two groups, eastern (`crossover_time` 2015.0-2016.8) and western (`crossover_time` 2019.1-2019.8), with no complete states in between.
+- The model shows that the West was later, but can't show a steady shift west. 
+
+```{r time-to-peak-gap}
+peak <- analysis %>%
+  group_by(state) %>%
+  filter(gap == max(gap)) %>%
+  select(state, peak_gap_year = year, peak_gap = gap)
+
+time_to_peak_gap <- crossover_estimate %>%
+  left_join(peak, by = "state") %>%
+  mutate(years_to_peak_gap = peak_gap_year - crossover_time) %>%
+  select(state, west, crossover_time, peak_gap_year, years_to_peak_gap, peak_gap) %>%
+  arrange(years_to_peak_gap)
+
+print(time_to_peak_gap, n = Inf)
+```
+- `peak`: each location's highest gap and the year it happened (`peak_gap_year`, `peak_gap`)
+- `years_to_peak_gap`: `peak_gap_year` minus `crossover_time` (how long synthetic opioids' lead took to reach its largest point after crossover) 
+- **Result:**
+    - Western locations (WA, NM, OR, UT) took about 3–4 years from crossover to peak gap. All other locations took about 6–8 years.
+    - Nearly all locations reached their peak gap around 2023, so western locations had a shorter time from crossover to peak. Measures time to largest `gap`, not how fast the share rose.
+    - GA, MA, SC and TN show 8 years, but their real time to peak may be longer, since their crossover may have been before 2015.
+
+## Step 9: Make and save figures. 
+
+```{r fig1-heatmap, fig.width = 9, fig.height = 6}
+heatmap_data <- analysis %>%
+  filter(state != "US") %>%
+  left_join(select(crossover_estimate, state, crossover_time), by = "state") %>%
+  mutate(state = reorder(state, -crossover_time))
+
+fig1 <- ggplot(heatmap_data, aes(x = year, y = state, fill = gap)) +
+  geom_tile() +
+  scale_fill_gradient2(low = "steelblue", mid = "white", high = "firebrick",
+                       midpoint = 0, 
+                       breaks = c(-30, 0, 30, 60),
+                       name = "Gap\n(synthetic opioids\n− heroin, %)") +
+  scale_x_continuous(breaks = 2015:2025) +
+  labs(x = "Year", y = "Location (earliest crossover at top)",
+       title = "Share of all overdose deaths involving synthetic opioids vs heroin, 2015–2025",
+       subtitle = "Blue = heroin share higher; red = synthetic opioid share higher") +
+    theme_minimal() +
+  theme(plot.title.position = "plot",
+        plot.title = element_text(hjust = 0.5),
+        plot.subtitle = element_text(hjust = 0.5))
+
+fig1
+
+ggsave(here("output", "figures", "fig1_crossover_heatmap.png"), plot = fig1, width = 9, height = 6)
+
+```
+- Heat map of `gap` for the 16 locations, 2015-2025.
+- Blue means heroin's share was higher, red means synthetic opioid's share was higher, and white is 0. 
+- Rows are sorted by `crossover_time`, earliest at the top.
+- **Result:**
+    - The change from blue to red moves later from top to bottom and the four western locations (WA, NM, OR, UT) are at the bottom.
+    - Blues are paler than reds because heroin's lead was never as large as synthetic opioid's later lead.
+    - Many locations get lighter in 2024 and 2025. Most (12/16) peaked in 2023 (range 2021–2024).
+    
+```{r fig2-wa-comparison, fig.width = 10, fig.height = 4}
+lineplot_data <- analysis %>%
+  filter(state %in% c("WA", comparison_state, "US")) %>%
+  select(state, year, heroin_pct, synth_pct) %>%
+  pivot_longer(cols = c(heroin_pct, synth_pct), names_to = "drug", values_to = "pct") %>%
+  mutate(state = factor(state, levels = c("WA", comparison_state, "US")), 
+         drug = ifelse(drug == "heroin_pct", "Heroin", "Synthetic opioids"))
+
+lineplot_crossover <- crossover_estimate %>%
+  filter(state %in% c("WA", comparison_state, "US")) %>%
+  mutate(state = factor(state, levels = c("WA", comparison_state, "US")))
+
+fig2 <- ggplot(lineplot_data, aes(x = year, y = pct, color = drug)) + 
+  geom_line() + 
+  geom_point() + 
+  geom_vline(data = lineplot_crossover, 
+             aes(xintercept = crossover_time),
+             linetype = "dashed") + 
+  facet_wrap(vars(state)) + 
+  scale_x_continuous(breaks = c(2015, 2020, 2025)) +
+  scale_color_manual(values = c("Heroin" = "steelblue", "Synthetic opioids" = "firebrick")) + 
+  labs(x = "Year", 
+       y = "% of all overdose deaths",
+       color = NULL, 
+       title = "Heroin and synthetic opioid involvement: Washington, Ohio and US", 
+       subtitle = "Dashed line = estimated crossover") + 
+  theme_minimal() + 
+  theme(legend.position = "bottom",
+        panel.spacing = unit(1.5, "lines"),
+        plot.title.position = "plot",
+        plot.title = element_text(hjust = 0.5),
+        plot.subtitle = element_text(hjust = 0.5))
+
+fig2
+
+ggsave(here("output", "figures", "fig2_wa_oh_trends.png"), plot = fig2, width = 10, height = 4)
+```  
+- Line plots of `heroin_pct` and `synth_pct` for WA, OH (`comparison_state`) and US, with a dashed line at each `crossover_time`
+- **Result:**
+    - WA crossed about four years after OH and the US.
+    - WA's heroin share stayed flat until about 2019, while OH's and the US's were already falling in 2015.
+    - WA's and OH's rise right after crossover looks similarly steep. OH then kept slowly rising for longer, which is why its time to peak gap is longer.
+    - Since 2023, WA's synthetic opioid share has fallen less than OH's and the US's (Note: 2025 counts are provisional).
+    
+```{r fig3-east-west, fig.width = 7, fig.height = 5}
+crossover_longitude$fit <- predict(longitude_model, crossover_longitude)
+
+fig3 <- ggplot(crossover_longitude, aes(x = longitude)) +
+  geom_point(aes(y = crossover_time)) + 
+  geom_text(aes(y = crossover_time, label = state), vjust = -1, size = 3) + 
+  geom_line(aes(y = fit)) + 
+  scale_y_continuous(expand = expansion(mult = c(0.05, 0.1))) +
+  labs(x = "Longitude (← west east →)",
+       y = "Crossover time",
+       title = "Crossover time by state longitude",
+       subtitle = "Line = linear regression fit (14 states*)",
+       caption = "*DC and YC (New York City) excluded. No longitude in R's built-in state data.") + 
+  theme_minimal()+ 
+  theme(plot.title = element_text(hjust = 0.5),
+        plot.subtitle = element_text(hjust = 0.5), 
+        plot.caption = element_text(hjust = 0.5),
+        plot.caption.position = "plot")
+
+fig3
+
+ggsave(here("output", "figures", "fig3_crossover_longitude.png"), plot = fig3, width = 7, height = 5)
+
+```
+- Scatter of `crossover_time` by state longitude, with the regression line from `longitude_model` (`predict()` saved as `fit`)
+- 14 states included. DC & YC are not included because R's built-in state data doesn't have longitude for them. 
+- **Result:**
+    - Eastern states cluster around 2015-2016 and western states around 2019-2020, with only IL in between (close to 2017).
+    - Within each group, longitude shows no clear westward trend. Within the West group, the coast (WA & OR) crossed before UT. 
+    - The line appears to mostly connect the eastern group to the western group. It doesn't show crossover coming a little later with each state further west.
+
+```{r fig4-crossover-map, fig.width =9, fig.height = 6}
+crossover_map <- crossover_estimate %>%
+  filter(!state %in% c("US", "YC")) %>%
+  select(state, crossover_time)
+
+fig4 <- plot_usmap(data = crossover_map, values = "crossover_time") + 
+  scale_fill_gradient(low = "lightyellow", high = "darkred",
+                      na.value = "grey90", name = "Crossover time") + 
+  labs(title = "Estimated crossover: synthetic opioids vs heroin share of overdose deaths",
+       subtitle = "Grey = excluded (missing heroin or synthetic opioid data for at least one year, 2015–2025)",
+              caption = "Washington, D.C. (DC) too small to show at this scale; New York City (YC) not shown separately. Both are in the analysis.") +
+  theme(legend.position = "right", 
+        plot.title.position = "plot",
+        plot.title = element_text(hjust = 0.5),
+        plot.subtitle = element_text(hjust = 0.5),
+        plot.caption.position = "plot",
+        plot.caption = element_text(hjust = 0.5))
+
+fig4
+
+ggsave(here("output", "figures", "fig4_crossover_map.png"), plot = fig4, width = 9, height = 6)
+```
+- Map of `crossover_time` by state, made with `plot_usmap()` from the `usmap` package. Light yellow means earlier crossover and dark red means later crossover. 
+- Grey states were excluded from analysis and map for missing heroin or synthetic opioid data in at least one year. 
+- US and YC were removed before mapping, since neither is a state. DC is included as its own location, but too small to see well. 
+    - Note: Based on their`crossover_time` values, both YC and DC would be about the same color yellow as CT. 
+- **Result**: 
+    - The four western states (WA, OR, UT, NM) are darkest, so they crossed latest. 
+    - Eastern states are lightest. IL falls between eastern and western states. 
+    - Most of the country is grey, so while the map shows the East-West difference, it also shows how few states have complete data. 
+  
+## Step 10: Save results and session info.
+```{r save-results}
+write.csv(analysis, here("data", "clean", "analysis_table.csv"), row.names = FALSE)
+write.csv(crossover_estimate, here("data", "clean", "crossover_estimates.csv"), row.names = FALSE)
+write.csv(time_to_peak_gap, here("data", "clean", "time_to_peak_gap.csv"), row.names = FALSE)
+write.csv(ranking, here("data", "clean", "comparator_ranking.csv"), row.names = FALSE)
+write.csv(missing_by_location, here("data", "clean", "missing_by_location.csv"), row.names = FALSE)
+```
+- Saves the final tables to `data/clean/`:
+    - main analysis table (`analysis` → `analysis_table.csv`)
+    - crossover estimates (`crossover_estimate` → `crossover_estimates.csv`)
+    - time to peak gap (`time_to_peak_gap` → `time_to_peak_gap.csv`)
+    - comparator ranking (`ranking` → `comparator_ranking.csv`), which shows how Ohio was chosen
+    - missingness by location (`missing_by_location` → `missing_by_location.csv`), which shows how the 16 locations were chosen
+
+```{r session-info}
+sessionInfo()
+```

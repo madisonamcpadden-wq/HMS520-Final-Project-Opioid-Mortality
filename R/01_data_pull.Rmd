@@ -5,16 +5,19 @@ date: "2026-12-04"
 output: html_document
 ---
 
-```{r setup}
-# Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here"))
-library(dplyr)
-library(here)
+```{r setup, message = FALSE}
+# Run once if needed: install.packages(c("dplyr", "tidyr", ggplot2", "here", "VIM"))
+library("dplyr")
+library("here")
 ```
+- The install.packages() line lists every package the project uses; it's commented out with # because it only needs to run once.
+- Loads dplyr (for filtering and changing data) and here (for file paths). 
+- Message = FALSE hides package startup notes from the knitted report.
 
 ## Step 1: Project setup (done in the Console)
 
 - Created folders `R/`, `data/raw/`, `data/clean/`, `output/figures/`
-- Installed dplyr, tidyr, ggplot2, here
+- Installed `dplyr`, `tidyr`, `ggplot2`, `here`
 - Set the project to not save or restore the workspace.
 
 ## Step 2: Pull the data and save a snapshot
@@ -22,13 +25,149 @@ library(here)
 ```{r download-data, eval = FALSE}
 options(timeout = 300)
 base_url <- "https://data.cdc.gov/resource/xkb8-kh2a.csv"
-big_url <- paste0(base_url, "?$limit=500000")
-big <- read.csv(big_url)
-nrow(big)
-write.csv(big, here("data", "raw", "vsrr_overdose_2026-12-04.csv"), row.names = FALSE)
+vsrr_raw_url <- paste0(base_url, "?$limit=500000")
+vsrr_raw <- read.csv(vsrr_raw_url)
+nrow(vsrr_raw)
+write.csv(vsrr_raw, here("data", "raw", "vsrr_overdose_2026-12-04.csv"), row.names = FALSE)
 ```
 
+Downloads the full CDC dataset and saves a dated copy to `data/raw/`. `?$limit=500000` overrides the API's 1,000-row default; 88,182 rows came back, so nothing was cut off. Set to `eval = FALSE` so knitting never re-downloads or overwrites the snapshot.
+
 ```{r read-snapshot}
-big <- read.csv(here("data", "raw", "vsrr_overdose_2026-12-04.csv"))
-nrow(big)
+vsrr_raw <- read.csv(here("data", "raw", "vsrr_overdose_2026-12-04.csv"))
+nrow(vsrr_raw)
 ```
+
+Loads the saved snapshot as `vsrr_raw`. It's a separate chunk so it still runs when the download is turned off. `here()` builds the path from the project folder, so it works on any computer.
+
+## Step 3: Inspect the data 
+
+```{r inspect-columns}
+names(vsrr_raw)
+str(vsrr_raw)
+```
+`names()` lists the columns names currently in data set.
+`str()` shows structure: column names, type, and first few values.
+
+```{r inspect-labels}
+unique(vsrr_raw$indicator)
+unique(vsrr_raw$month)
+```
+- Indicator labels needed:
+    - "Number of Drug Overdose Deaths" (not "Number of Deaths", which counts all causes)
+    - "Synthetic opioids, excl. methadone (T40.4)"
+    - "Heroin (T40.1)"
+- Months are spelled out, so filter with `month == "December"` in future syntax.
+- **Decision**: use "Number of Drug Overdose Deaths" as denominator, not "Number of Deaths", which counts deaths from all causes. 
+
+```{r define-indicators}
+ind_total  <- "Number of Drug Overdose Deaths"
+ind_heroin <- "Heroin (T40.1)"
+ind_synth  <- "Synthetic opioids, excl. methadone (T40.4)"
+```
+Storing the three labels under short-names to make coding easier.
+
+```{r december-years}
+table(vsrr_raw$year[vsrr_raw$month == "December"])
+```
+- Counts the December rows for each year: all years from 2015 to 2025 are present, with 639 rows each, and 2026 isn't included yet.
+- **Decision:** use December rows only. Each row is a 12-month total, so December equals the calendar year. The study period is 2015–2025.
+
+## Step 4: Check which locations are in the data
+
+```{r state-codes}
+table(vsrr_raw$state)
+```
+- 54 location codes. Most have 1,656 rows (138 months × 12 indicators); Louisiana (`LA`) has only 414.
+- Besides the 50 states, the data includes the US total (`US`), DC (`DC`), Puerto Rico (`PR`), and New York City (`YC`), so each needs a decision about whether to include it:
+    - `DC` and `PR` aren't states. DC is a separate jurisdiction like a state; PR is a territory.
+    - `YC` may overlap with `NY`.
+- Next: check why `LA` has fewer rows (`la-indicators`), and whether `NY` already includes NYC and `PR` is part of the US total (`nyc-check`).
+
+```{r la-indicators}
+unique(vsrr_raw$indicator[vsrr_raw$state == "LA"])
+```
+- Louisiana (`LA`) reports only three indicators: total deaths, overdose deaths, and percent with drugs specified. It has no heroin or synthetic opioid data.
+- **Decision:** exclude `LA` from all drug analyses (forced by the missing data).
+
+```{r nyc-check}
+totals_2015 <- vsrr_raw %>%
+  filter(year == 2015,
+         month == "December",
+         indicator == "Number of Drug Overdose Deaths")
+
+us_total <- totals_2015$data_value[totals_2015$state == "US"]
+sum_with_yc <- sum(totals_2015$data_value[!totals_2015$state %in% c("US", "PR")], na.rm = TRUE)
+sum_without_yc <- sum(totals_2015$data_value[!totals_2015$state %in% c("US", "PR", "YC")], na.rm = TRUE)
+sum_with_pr <- sum(totals_2015$data_value[totals_2015$state != "US"], na.rm = TRUE)
+
+us_total
+sum_with_yc
+sum_without_yc
+sum_with_pr
+
+us_total - sum_without_yc  # NYC's deaths: what's missing without YC 
+sum_with_pr - us_total # PR's deaths: what's extra with PR 
+```
+- The sum of 2015 overdose deaths for all states, DC, and YC is 52,623, which matches the US total.
+- Without YC, the sum is 959 short (`us_total - sum_without_yc`), so New York City's deaths are reported only under `YC`, and `NY` means New York outside NYC. New York City registers its own death certificates, separately from New York State ([CDC NVSS](https://www.cdc.gov/nchs/nvss/about_nvss.htm)).
+- Adding PR pushes the sum 32 above the US total (`sum_with_pr - us_total`), so PR isn't counted in it.
+- **Decision:** keep `YC` (NYC) and `DC` as their own locations, since neither is counted in a state. Exclude `PR`, and keep the `US` total only as a national benchmark.
+
+## Step 5: Find missing and suppressed values
+
+```{r filter-opioids}
+opioids_dec <- vsrr_raw %>%
+  filter(month == "December", 
+         year >= 2015, year <= 2025,
+         indicator %in% c(ind_heroin, ind_synth), 
+         !state %in% c("US", "PR")
+         )
+
+nrow(opioids_dec)
+```
+Keeps December rows for 2015–2025, for heroin and synthetic opioids, for the states, DC, and NYC (the US total and PR are excluded). nrow(opioids_dec) is 1,122, which works out: 51 locations (49 states with drug data, since Louisiana has none, plus DC and NYC) × 11 years × 2 drugs.
+
+```{r missing-values}
+missing <- opioids_dec %>% filter(is.na(data_value))
+
+table(missing$indicator)
+table(missing$footnote)
+```
+289 of 1,122 values missing (about 26%): 174 heroin and 115 synthetic. 226 are low data quality and 63 are suppressed.
+
+```{r check-zeros}
+opioids_dec %>%
+  filter(data_value == 0)
+```
+Seven rows report heroin as exactly 0 (MT, ND, RI, SD, 2022–2025). CDC shows true zeros and suppresses only counts of 1–9, so these are real values, not missing. None of these states are among the 16 complete locations, so they don't affect the timing analysis. All are small states in recent years, consistent with heroin largely disappearing as fentanyl took over.
+
+```{r flag-suppressed}
+opioids_dec <- opioids_dec %>%
+  mutate(suppressed = is.na(data_value) &
+           grepl("suppress", footnote, ignore.case = TRUE))
+
+table(opioids_dec$indicator, opioids_dec$suppressed)
+```
+- 63 values are suppressed: 61 heroin and 2 synthetic. That matches `table(missing$footnote)`, where 15 + 48 footnotes say "Data suppressed (<10)," so the flag caught both wordings.
+- **Decision:** treat suppressed values as known to be 1–9 and low-data-quality values as unknown. Missing values are never treated as zero.
+
+```{r smallest-values}
+opioids_dec %>%
+  filter(!is.na(data_value)) %>%
+  arrange(data_value) %>%
+  head(10)
+```
+Apart from seven reported zeros, the smallest reported count is 10 (IA 2023, OR 2025, SD 2017). No values between 1 and 9 appear, which confirms that suppressed values are 1–9.
+
+```{r complete-locations}
+complete_locations <- setdiff(unique(opioids_dec$state), unique(missing$state))
+complete_locations
+length(complete_locations)
+```
+- 16 locations have no missing heroin or synthetic opioid values in any year, 2015–2025: CT, DC, GA, IL, MA, MD, NM, NY, NYC (`YC`), OH, OR, SC, TN, UT, VA, WA.
+
+```{r session-info}
+sessionInfo()
+```
+- Records the R version, operating system, and package versions used, so results can be reproduced later.
