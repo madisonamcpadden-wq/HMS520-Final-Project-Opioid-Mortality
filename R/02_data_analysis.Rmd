@@ -303,8 +303,33 @@ print(time_to_peak_gap, n = Inf)
     - Western locations (WA, NM, OR, UT) took about 3–4 years from crossover to peak gap. All other locations took about 6–8 years.
     - Nearly all locations reached their peak gap around 2023, so western locations had a shorter time from crossover to peak. Measures time to largest `gap`, not how fast the share rose.
     - GA, MA, SC and TN show 8 years, but their real time to peak may be longer, since their crossover may have been before 2015.
+    
+## Step 9: Add Washington death rates for context
+```{r wa-rates}
+wa_pop <- data.frame(year = 2015:2025,
+                     population = c(7106620, 7237219, 7344073, 7463479, 7581818,
+                                    7706310, 7766975, 7864400, 7951150, 8035700,  
+                                    8115100))
+wa_rates <- analysis %>%
+  filter(state == "WA") %>%
+  left_join(wa_pop, by = "year") %>%
+  mutate(rate_per_100k = total / population * 100000) %>%
+  select(year, total, population, rate_per_100k)
 
-## Step 9: Make and save figures. 
+wa_rates
+``` 
+- Builds `wa-rates`: Washington's crude overdose death rate per 100,000 (2015-2025), as context for share-based analysis. 
+- Population comes from the "State Total" rows of Washington Office of Financial Management (OFM) April 1 estimate files, saved in `data/raw/`:
+    - - 2015–2019: OFM 2010–2020 intercensal estimates (`ofm_april1_pop_2010_2020_intercensal.xlsx`),
+    <https://ofm.wa.gov/data-research/population-demographics/estimates/archive/>
+    - 2020–2025: OFM April 1 official estimates, 2026 release (`ofm_april1_pop_2020_2026.xlsx`),
+    <https://ofm.wa.gov/data-research/population-demographics/estimates/april-1-official/>
+    - The 2020 value matches in both files, so they form one consistent series
+- **Decision:** rates are for WA only. VSRR has counts only. Adding population for every location was beyond this project's scope.
+- **Result:** the rate stayed at about 15-17 per 100,000 from 2015 to 2019, then rose every year from 2020 to a peak of 44.2 in 2023, then fell to 36.6 in 2025 (provisional). 
+- Crude rates only, not age-adjusted.  
+
+## Step 10: Make and save figures
 
 ```{r fig1-heatmap, fig.width = 9, fig.height = 6}
 heatmap_data <- analysis %>%
@@ -445,14 +470,46 @@ ggsave(here("output", "figures", "fig4_crossover_map.png"), plot = fig4, width =
     - The four western states (WA, OR, UT, NM) are darkest, so they crossed latest. 
     - Eastern states are lightest. IL falls between eastern and western states. 
     - Most of the country is grey, so while the map shows the East-West difference, it also shows how few states have complete data. 
-  
-## Step 10: Save results and session info.
+
+```{r fig5-wa-rates, fig.width = 8, fig.height = 4.5}
+wa_gap <- analysis %>%
+  filter(state == "WA") %>%
+  select(year, gap)
+
+wa_rates_plot <- wa_rates %>%
+  left_join(wa_gap, by = "year") %>%
+  mutate(higher_share = ifelse(gap > 0, "Synthetic opioids", "Heroin"))
+
+fig5 <- ggplot(wa_rates_plot, aes(x = year, y = rate_per_100k, fill = higher_share)) +
+  geom_col() +
+  scale_fill_manual(values = c("Heroin" = "steelblue", "Synthetic opioids" = "firebrick")) +
+  scale_x_continuous(breaks = 2015:2025) +
+  labs(x = "Year", y = "Overdose deaths per 100,000",
+       fill = "Higher share of overdose deaths",
+       title = "Washington overdose death rate, 2015–2025",
+       subtitle = "Bar color = which drug was involved in a higher share of overdose deaths that year",
+       caption = "Crude rates. Population: WA OFM April 1 estimates. 2025 counts are provisional.") +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        plot.title.position = "plot",
+        plot.title = element_text(hjust = 0.5),
+        plot.subtitle = element_text(hjust = 0.5),
+        plot.caption.position = "plot",
+        plot.caption = element_text(hjust = 0.5))
+
+fig5
+
+ggsave(here("output", "figures", "fig5_wa_death_rates.png"), plot = fig5, width = 8, height = 4.5)
+```
+
+## Step 11: Save results and session info
 ```{r save-results}
 write.csv(analysis, here("data", "clean", "analysis_table.csv"), row.names = FALSE)
 write.csv(crossover_estimate, here("data", "clean", "crossover_estimates.csv"), row.names = FALSE)
 write.csv(time_to_peak_gap, here("data", "clean", "time_to_peak_gap.csv"), row.names = FALSE)
 write.csv(ranking, here("data", "clean", "comparator_ranking.csv"), row.names = FALSE)
 write.csv(missing_by_location, here("data", "clean", "missing_by_location.csv"), row.names = FALSE)
+write.csv(wa_rates, here("data", "clean", "wa_rates.csv"), row.names = FALSE)
 ```
 - Saves the final tables to `data/clean/`:
     - main analysis table (`analysis` → `analysis_table.csv`)
@@ -460,6 +517,7 @@ write.csv(missing_by_location, here("data", "clean", "missing_by_location.csv"),
     - time to peak gap (`time_to_peak_gap` → `time_to_peak_gap.csv`)
     - comparator ranking (`ranking` → `comparator_ranking.csv`), which shows how Ohio was chosen
     - missingness by location (`missing_by_location` → `missing_by_location.csv`), which shows how the 16 locations were chosen
+    - Washington crude overdose rates (`wa_rates` → `wa_rates.csv`)
 
 ```{r session-info}
 sessionInfo()
