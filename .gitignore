@@ -56,3 +56,6 @@ src/*.dll
 
 # RStudio README preview
 README.html
+
+# .DS store
+.DS_Store
