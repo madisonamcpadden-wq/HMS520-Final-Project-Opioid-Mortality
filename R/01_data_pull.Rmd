@@ -6,7 +6,7 @@ output: html_document
 ---
 
 ```{r setup, message = FALSE}
-# Run once if needed: install.packages(c("dplyr", "tidyr", ggplot2", "here", "VIM"))
+# Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here", "VIM"))
 library("dplyr")
 library("here")
 ```
