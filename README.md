@@ -1,9 +1,9 @@
 # When Synthetic Opioids Overtook Heroin: Timing of the Shift in US Overdose Deaths, 2015-2025
 
-**Author:** Madison McPadden
-**Course:** HMS 520, Autumn 2026
-**Individual Project:** Option 3 (analysis of a dataset using R)
-**Original proposal:** [proposal.md](proposal.md) (submitted November 30, 2026)
+**Author:** Madison McPadden\
+**Course:** HMS 520, Autumn 2026\
+**Individual Project:** Option 3 (analysis of a dataset using R)\
+**Original proposal:** [proposal.md](proposal.md) (submitted November 30, 2026)\
 
 ## Project Overview
 This project uses CDC provisional overdose death data to estimate when synthetic opioids (mainly fentanyl) passed heroin in the share of overdose deaths, in each location with complete data, and with a focus on Washington state. Here, the term "synthetic opioids" means the CDC category for synthetic opioids other than methadone (ICD-10 T40.4), which is mainly driven by illegally made fentanyl. 
@@ -154,4 +154,3 @@ Each decision and its rationale is recorded in [`decisions_log.md`](decisions_lo
 - Kline, D., Hepler, S. A., Krawczyk, N., Rivera-Aguirre, A., Waller, L. A., & Cerdá, M. (2024). A state-level history of opioid overdose deaths in the United States: 1999–2021. *PLOS ONE, 19*(9), e0309938. [https://doi.org/10.1371/journal.pone.0309938](https://doi.org/10.1371/journal.pone.0309938)
 - Mattson, C. L., Tanz, L. J., Quinn, K., Kariisa, M., Patel, P., & Davis, N. L. (2021). Trends and geographic patterns in drug and synthetic opioid overdose deaths — United States, 2013–2019. *MMWR, 70*, 202–207. [https://doi.org/10.15585/mmwr.mm7006a4](https://doi.org/10.15585/mmwr.mm7006a4)
 - Washington State Office of Financial Management. April 1 official population estimates (2026 release) and 2010–2020 intercensal estimates.
-
