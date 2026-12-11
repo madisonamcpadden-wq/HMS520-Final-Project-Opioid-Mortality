@@ -49,16 +49,17 @@ Changes from the proposal are listed in [README](README.md#changes-from-the-prop
     
 ## Recent decline (2024–2025)
 - After 2023, overdose deaths fell sharply. In the US, all overdose deaths fell about 34% from 2023 to 2025, while synthetic-involved deaths fell about 48%, so synthetic opioids' share dropped from 69% to 54%.
-- This shows as lighter 2024–2025 tiles in many locations in Figure 1.
+- Washington declined less than the US overall. verdose deaths fell about 15% from 2023 to 2025, compared with about 34% nationally, and Washington's synthetic opioid share fell less than Ohio's or the US's ([Figure 2](output/figures/fig2_wa_oh_trends.png)).
+- This shows as lighter 2024–2025 tiles in many locations in [Figure 1](output/figures/fig1_crossover_heatmap.png).
 - What the remaining deaths involved (e.g., stimulants without fentanyl) isn't tested here.
 - 2025 counts are the most provisional and may rise.
 
 ## Heroin decline and undercounting
-- Heroin involvement has fallen to very low levels in recent years as fentanyl has replaced it in the drug supply ([KFF](https://kff.org/6bd0d3c)). In this data, heroin-involved deaths are reported as 0 in four states (MT, ND, RI, and SD, none of which are among the 16 analysis locations) and only 10 in Oregon by 2025.
+- Heroin involvement has fallen to very low levels in recent years as fentanyl has replaced it in the drug supply (([KFF](https://www.kff.org/mental-health/issue-brief/opioid-overdose-deaths-national-trends-and-variation-by-demographics-and-states/))). In this data, heroin-involved deaths are reported as 0 in four states (MT, ND, RI, and SD, none of which are included in the 16 analysis locations) and only 10 in Oregon by 2025.
 - What this means for the analysis:
-    - The crossover is a one-time transition. After it, the `gap` mostly reflects rising synthetic involvement, not changes in heroin.
-    - Small heroin counts are noisy, and more are suppressed (1–9 deaths), so heroin percentages in later years are less precise. Heroin-only missing values in later years are suppressed values, not poor data quality.
-    - Heroin is likely undercounted on death certificates, because it breaks down into morphine quickly and heroin-specific markers are often not detected ([Public Health Reports](https://journals.sagepub.com/doi/full/10.1177/0033354919878429); [AJPH](https://pmc.ncbi.nlm.nih.gov/articles/PMC5944879)). If heroin involvement was undercounted, crossovers may actually come somewhat later than estimated.
+    - Crossover only happens once. After it, changes in the gap mostly come from synthetic opioids rising, not from heroin.
+    - Later heroin counts are small, and more of them are suppressed (1–9 deaths), so heroin percentages in later years are less precise. Heroin-only missing values in later years are suppressed values, not poor data quality.
+  - Heroin is likely undercounted on death certificates, because it breaks down into morphine quickly and heroin-specific markers are often missed (Public Health Reports; AJPH). If so, heroin's real share was higher, and the actual crossovers may have come somewhat later than estimated.d ([Public Health Reports](https://journals.sagepub.com/doi/full/10.1177/0033354919878429); [AJPH](https://pmc.ncbi.nlm.nih.gov/articles/PMC5944879)). If heroin involvement was undercounted, crossovers may actually come somewhat later than estimated.
     
 ## Future analysis
 - **Adding incomplete states:** since 2020, all 53 cases where heroin was the only missing value were suppressed counts, not low-quality data (`check-heroin-only-missing` in [`02_data_analysis.Rmd`](R/02_data_analysis.Rmd)). 
