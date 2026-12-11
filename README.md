@@ -3,6 +3,7 @@
 **Author:** Madison McPadden
 **Course:** HMS 520, Autumn 2026
 **Individual Project:** Option 3 (analysis of a dataset using R)
+**Original proposal:** [proposal.md](proposal.md) (submitted November 30, 2026)
 
 ## Project Overview
 This project uses CDC provisional overdose death data to estimate when synthetic opioids (mainly fentanyl) passed heroin in the share of overdose deaths, in each location with complete data, and with a focus on Washington state. Here, the term "synthetic opioids" means the CDC category for synthetic opioids other than methadone (ICD-10 T40.4), which is mainly driven by illegally made fentanyl. 
@@ -39,7 +40,7 @@ The crossover marks when synthetic opioids replaced heroin as the more common of
 ## Key findings 
 - **The West shifted later.** Crossover occurred around 2015-2016 in most eastern locations (except for 2017 in IL) and in 2020 in the four western locations (WA, NM, OR, UT), about 4 years later on average. 
 - **Washington crossed about 4 years after Ohio and the United States.** Heroin's share in Washington stayed steady (about 26–28%) through 2019. Synthetic opioids' share rose every year and climbed fastest after crossover, reaching about three in four overdose deaths in 2023.
-- **Gap was largest around 2023 in most locations.** The differences in the two shares (`gap`) was largest around 2023 in most locations and narrowed beginning in 2024-2025. 
+- **Gap was largest around 2023 in most locations.** The difference between the two shares (`gap`) was largest around 2023 in most locations and narrowed beginning in 2024-2025. 
 - **States farther west generally crossed over later**, by about 1 year for every 10 degrees of longitude. However, the states form two distinct groups (East and West) rather than a gradual progression, so the findings suggest a later shift in the West rather than a steady westward spread over time. 
 - **Washington's overdose death rate rose after crossover.** It was about 16 deaths per 100,000 people from 2015 to 2019 and increased each year to 44.2 in 2023. It fell to 36.6 in 2025.
 
@@ -130,7 +131,7 @@ Each decision and its rationale is recorded in [`decisions_log.md`](decisions_lo
  
 ## Possible extensions
  
-- **Include more states:** since 2020, every case where heroin was the only missing value (53 in all) was a suppressed count, not low-quality data. States missing only late, suppressed heroin values, such as Iowa and Maine, could be added. Code to list each state's missing years is in [`interpretation_notes.md`](interpretation_notes.md).
+- **Include more states:** since 2020, every case where heroin was the only missing value (53 in all) was a suppressed count, not low-quality data. States missing only late, suppressed heroin values, such as Iowa and Maine, could be added. Code to list each state's missing years is in the `missing-years-by-state` chunk of [R/02_data_analysis.Rmd](R/02_data_analysis.Rmd)..
 - **Monthly timing:** the data include 12-month totals for every month, which could help identify the month of crossover.
 - **Speed of the shift:** compare how quickly synthetic opioids' share rose after crossover across all locations.
 - **Death rates for all locations:** add population data to compare death rates, not only shares.
@@ -145,9 +146,12 @@ Each decision and its rationale is recorded in [`decisions_log.md`](decisions_lo
 - Only 16 locations have complete data, leaving much of the central US unrepresented.
 - Annual totals cannot identify the exact month of crossover.
 - All four western locations crossed over in 2020, the first year of the COVID-19 pandemic, so the later western shift can't be separated from effects of the pandemic. 
+
 ## References
  
 - Centers for Disease Control and Prevention, National Center for Health Statistics. *VSRR Provisional Drug Overdose Death Counts* [Data set]. [https://data.cdc.gov/d/xkb8-kh2a](https://data.cdc.gov/d/xkb8-kh2a). Downloaded December 4, 2026.
+- Horon, I. L., Singal, P., Fowler, D. R., & Sharfstein, J. M. (2018). Standard death certificates versus enhanced surveillance to identify heroin overdose–related deaths. American Journal of Public Health, 108(6), 777–781. [https://doi.org/10.2105/AJPH.2018.304385](https://doi.org/10.2105/AJPH.2018.304385)
 - Kline, D., Hepler, S. A., Krawczyk, N., Rivera-Aguirre, A., Waller, L. A., & Cerdá, M. (2024). A state-level history of opioid overdose deaths in the United States: 1999–2021. *PLOS ONE, 19*(9), e0309938. [https://doi.org/10.1371/journal.pone.0309938](https://doi.org/10.1371/journal.pone.0309938)
 - Mattson, C. L., Tanz, L. J., Quinn, K., Kariisa, M., Patel, P., & Davis, N. L. (2021). Trends and geographic patterns in drug and synthetic opioid overdose deaths — United States, 2013–2019. *MMWR, 70*, 202–207. [https://doi.org/10.15585/mmwr.mm7006a4](https://doi.org/10.15585/mmwr.mm7006a4)
 - Washington State Office of Financial Management. April 1 official population estimates (2026 release) and 2010–2020 intercensal estimates.
+

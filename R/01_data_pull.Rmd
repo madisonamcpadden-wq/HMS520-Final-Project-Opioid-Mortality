@@ -6,7 +6,7 @@ output: html_document
 ---
 
 ```{r setup, message = FALSE}
-# Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here", "VIM"))
+# Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here", "VIM", "usmap"))
 library("dplyr")
 library("here")
 ```
@@ -46,7 +46,7 @@ Loads the saved snapshot as `vsrr_raw`. It's a separate chunk so it still runs w
 names(vsrr_raw)
 str(vsrr_raw)
 ```
-`names()` lists the columns names currently in data set.
+`names()` lists the column names currently in data set.
 `str()` shows structure: column names, type, and first few values.
 
 ```{r inspect-labels}

@@ -135,3 +135,14 @@ Shows how the 16 complete locations were chosen (51 rows: states, DC and YC; exc
 | `synth_missing` | Number of years (of 11) with synthetic opioids missing |
 | `n_missing` | `heroin_missing + synth_missing` |
 | `pct_missing` | `n_missing / 22 × 100` (22 = 11 years × 2 drugs) |
+
+### `missing_years_by_state.csv`
+
+Added after the presentation. One row per location with any missing heroin or synthetic opioid value (35 rows; excludes `US`, `PR`, `LA`), sorted by `n_low_quality`. Counts location-years, not values.
+
+| Column | Meaning |
+|---|---|
+| `state` | Location code |
+| `missing_years` | Years with heroin or synthetic opioids missing |
+| `n_suppressed` | Missing location-years where at least one value was suppressed (1–9 deaths) |
+| `n_low_quality` | Missing location-years where values were not shown due to low data quality |

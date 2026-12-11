@@ -131,6 +131,26 @@ annual_wide %>%
 - Checks why heroin is missing when synthetic opioids are reported in later years (2020-2025).
 - **Result:** all 53 cases are suppressed (1-9 deaths), none are low-quality. They include IA (2024) and ME (2025) as shown in the `ia-me-gaps` chunk.
 
+### Added after the presentation (December 10, 2026)
+
+```{r missing-years-by-state}
+missing_years <- annual_wide %>%
+  filter(state != "US", is.na(heroin) | is.na(synth)) %>%
+  mutate(type = ifelse(suppressed_heroin | suppressed_synth, "suppressed", "low quality")) %>%
+  group_by(state) %>%
+  summarize(missing_years = paste(sort(unique(year)), collapse = ", "),
+            n_suppressed  = sum(type == "suppressed"),
+            n_low_quality = sum(type == "low quality")) %>%
+  arrange(n_low_quality)
+
+print(missing_years, n = Inf)
+```
+- Added after the in-class presentation as a first step toward including more states. Not part of the results presented.
+- Lists each location's missing years and whether each missing location-year was suppressed or low quality.
+- Counts location-years, not values: a year with both drugs missing counts once, and is labeled "suppressed" if either value was suppressed.
+- NC and NV are each missing only one year, but both drugs are missing in that year (low quality), so they have 2 missing values in `missing-by-location`, while IA and ME have 1.
+- **Result:** 7 states (IA, ME, NH, OK, RI, VT, WV) have only suppressed missing values. NC, NV and WI are missing one year each. Several states missing only early years (e.g., AZ, CO, CA, TX) could also be added if heroin's share was still higher in their first complete year, which would add western locations. Each would need a check that the crossover falls in complete years.
+
 ```{r analysis-table}
 analysis <- annual_wide %>%
   filter(state %in% c(analysis_locations, "US")) %>%
@@ -295,7 +315,7 @@ summary(longitude_model)
 - Builds `longitude_lookup` from R's built-in `state.abb` and `state.center$x` and joins it to `crossover_estimate` to make `crossover_longitude`.
 - DC and YC aren't built-in state data, so only the 14 states are included in the model.
 - `longitude_model` is a linear regression of `crossover_time` on longitude.
-- **Result:** each 10 degrees further west was associated with about 1 year later crossover (slope -0.106 per degree, p < 0.001, ^R^2 = 0.87). Longitude explains about 87% of differences in crossover time.
+- **Result:** each 10 degrees further west was associated with about 1 year later crossover (slope -0.106 per degree, p < 0.001, R^2^ = 0.87). Longitude explains about 87% of differences in crossover time.
 - The 14 states included fall into two groups, eastern (`crossover_time` 2015.0-2016.8) and western (`crossover_time` 2019.1-2019.8), with no complete states in between.
 - The model shows that the West was later, but can't show a steady shift west. 
 
@@ -529,6 +549,7 @@ write.csv(time_to_peak_gap, here("data", "clean", "time_to_peak_gap.csv"), row.n
 write.csv(ranking, here("data", "clean", "comparator_ranking.csv"), row.names = FALSE)
 write.csv(missing_by_location, here("data", "clean", "missing_by_location.csv"), row.names = FALSE)
 write.csv(wa_rates, here("data", "clean", "wa_rates.csv"), row.names = FALSE)
+write.csv(missing_years, here("data", "clean", "missing_years_by_state.csv"), row.names = FALSE)
 ```
 - Saves the final tables to `data/clean/`:
     - main analysis table (`analysis` → `analysis_table.csv`)
@@ -537,6 +558,7 @@ write.csv(wa_rates, here("data", "clean", "wa_rates.csv"), row.names = FALSE)
     - comparator ranking (`ranking` → `comparator_ranking.csv`), which shows how Ohio was chosen
     - missingness by location (`missing_by_location` → `missing_by_location.csv`), which shows how the 16 locations were chosen
     - Washington crude overdose rates (`wa_rates` → `wa_rates.csv`)
+    - missing years by state (`missing_years` → `missing_years_by_state.csv`), added after the presentations
 
 ```{r session-info}
 sessionInfo()
