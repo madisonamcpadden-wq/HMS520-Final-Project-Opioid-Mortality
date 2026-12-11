@@ -1,9 +1,12 @@
 ---
 title: "HMS520 Final Project: Data Analysis"
 author: "Madison McPadden"
-date: "2026-12-04"
+date: "2026-12-10"
 output: html_document
 ---
+
+**Purpose:** build the analysis table for the 16 complete locations, estimate when synthetic opioids passed heroin in share of overdose deaths, compare East and West, add Washington death rates, and save the figures and results tables. Steps 6–11.
+
 ```{r setup, message = FALSE}
 # Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here", "VIM", "usmap"))
 library("dplyr")

@@ -5,6 +5,8 @@ date: "2026-12-04"
 output: html_document
 ---
 
+**Purpose:** pull the CDC VSRR overdose data, save a dated snapshot, and check which locations, indicators, and years are usable, including missing and suppressed values. Steps 1–5.
+
 ```{r setup, message = FALSE}
 # Run once if needed: install.packages(c("dplyr", "tidyr", "ggplot2", "here", "VIM", "usmap"))
 library("dplyr")
